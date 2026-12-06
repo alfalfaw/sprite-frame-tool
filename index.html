@@ -1,0 +1,419 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="在浏览器本地分割 Sprite 精灵图、从视频抽帧、排序帧、播放动画并合并多张图片，不上传服务器。">
+<title>图片处理 · Sprite 分割、视频抽帧与合并</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="styles.css?v=20261206v5">
+<script src="app.js?v=20261206v5" defer></script>
+</head>
+<body>
+<div class="ambient" aria-hidden="true"></div>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-mark" aria-hidden="true">
+      <svg viewBox="0 0 48 48" role="img"><rect x="4" y="4" width="18" height="18" rx="4"/><rect x="26" y="4" width="18" height="18" rx="4" class="dim"/><rect x="4" y="26" width="18" height="18" rx="4" class="dim"/><rect x="26" y="26" width="18" height="18" rx="4"/></svg>
+    </div>
+    <div>
+      <h1>图片处理</h1>
+      <p>Sprite 分割 · 视频抽帧 · 帧动画预览 · 图片合并</p>
+    </div>
+  </div>
+  <div class="top-actions">
+    <span class="privacy-badge"><span class="dot"></span>浏览器本地处理 · 不上传</span>
+    <a class="ghost-link" href="/">← 应用入口</a>
+  </div>
+</header>
+
+<main class="shell">
+  <nav class="tabs" role="tablist" aria-label="功能切换">
+    <button class="tab active" id="tab-split" role="tab" aria-selected="true" aria-controls="panel-split" data-tab="split" type="button">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg>
+      图片分割
+    </button>
+    <button class="tab" id="tab-merge" role="tab" aria-selected="false" aria-controls="panel-merge" data-tab="merge" type="button">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8h12v12H8zM4 4h12v3H7v9H4z"/></svg>
+      图片合并
+    </button>
+    <button class="tab" id="tab-video" role="tab" aria-selected="false" aria-controls="panel-video" data-tab="video" type="button">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5zm3 0v14M17 4v16M4 9h3M4 15h3M17 9h3M17 15h3" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+      视频抽帧
+    </button>
+  </nav>
+
+  <!-- ======================= 分割 ======================= -->
+  <section id="panel-split" class="panel active" role="tabpanel" aria-labelledby="tab-split">
+    <div class="layout">
+      <aside class="column controls">
+        <div class="card">
+          <div class="card-head">
+            <span class="step">1</span>
+            <div><h2>源图片</h2><p>上传、拖放，或直接 Ctrl+V 粘贴</p></div>
+          </div>
+          <div id="source-drop" class="dropzone" tabindex="0" role="button" aria-label="上传源图片">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V5m0 0-4 4m4-4 4 4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+            <strong>点击上传图片</strong>
+            <span>或把图片拖到这里</span>
+          </div>
+          <input id="source-input" type="file" accept="image/*" hidden>
+          <div id="source-info" class="file-info" hidden>
+            <div class="file-meta"><strong id="source-name"></strong><span id="source-size"></span></div>
+            <button id="source-remove" class="mini danger" type="button">移除</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <span class="step">2</span>
+            <div><h2>分割参数</h2><p>按网格切分精灵图</p></div>
+          </div>
+
+          <div class="segmented" role="group" aria-label="分割方式">
+            <button id="mode-count" class="seg active" type="button">按行列</button>
+            <button id="mode-size" class="seg" type="button">按单元格尺寸</button>
+          </div>
+
+          <div id="count-fields" class="field-grid">
+            <label>列数 Columns<input id="split-cols" type="number" min="1" max="200" step="1" value="4" inputmode="numeric"></label>
+            <label>行数 Rows<input id="split-rows" type="number" min="1" max="200" step="1" value="1" inputmode="numeric"></label>
+          </div>
+          <div id="size-fields" class="field-grid" hidden>
+            <label>单元格宽 px<input id="cell-w" type="number" min="1" step="1" value="128" inputmode="numeric"></label>
+            <label>单元格高 px<input id="cell-h" type="number" min="1" step="1" value="128" inputmode="numeric"></label>
+          </div>
+
+          <div class="field-grid">
+            <label>偏移 X Offset<input id="offset-x" type="number" min="0" step="1" value="0" inputmode="numeric"></label>
+            <label>偏移 Y Offset<input id="offset-y" type="number" min="0" step="1" value="0" inputmode="numeric"></label>
+            <label>间距 X Padding<input id="spacing-x" type="number" min="0" step="1" value="0" inputmode="numeric"></label>
+            <label>间距 Y Padding<input id="spacing-y" type="number" min="0" step="1" value="0" inputmode="numeric"></label>
+          </div>
+
+          <label class="check"><input id="keep-empty" type="checkbox" checked><span>保留完全透明的空白帧</span></label>
+
+          <div id="split-summary" class="summary">先上传一张图片，这里会显示预计生成的帧数与尺寸。</div>
+
+          <div class="button-row">
+            <button id="do-split" class="btn primary grow" type="button" disabled>执行分割</button>
+            <button id="reset-split" class="btn" type="button">重置参数</button>
+          </div>
+        </div>
+
+        <div class="card player-card">
+          <div class="card-head">
+            <span class="step">3</span>
+            <div><h2>动画播放</h2><p>按当前帧顺序循环预览</p></div>
+          </div>
+          <div id="stage" class="stage checker">
+            <canvas id="stage-canvas" width="320" height="240"></canvas>
+            <div id="stage-empty" class="stage-empty">分割后即可在这里播放</div>
+          </div>
+          <div class="player-controls">
+            <button id="play-prev" class="icon-btn" type="button" aria-label="上一帧" disabled>‹</button>
+            <button id="play-toggle" class="btn primary" type="button" disabled>▶ 播放</button>
+            <button id="play-next" class="icon-btn" type="button" aria-label="下一帧" disabled>›</button>
+            <span id="play-position" class="position">0 / 0</span>
+          </div>
+          <label class="range-label">帧率 <output id="fps-output">12 FPS</output>
+            <input id="fps" type="range" min="1" max="60" step="1" value="12">
+          </label>
+          <div class="check-row">
+            <label class="check"><input id="loop" type="checkbox" checked><span>循环</span></label>
+            <label class="check"><input id="pingpong" type="checkbox"><span>往返播放</span></label>
+            <label class="check"><input id="pixelated" type="checkbox"><span>像素风</span></label>
+          </div>
+          <label class="inline-label">舞台背景
+            <select id="stage-bg">
+              <option value="checker" selected>棋盘格</option>
+              <option value="dark">深色</option>
+              <option value="light">浅色</option>
+            </select>
+          </label>
+        </div>
+      </aside>
+
+      <div class="column workspace">
+        <div class="card preview-card">
+          <div class="card-title-row">
+            <div><h2>分割预览</h2><p>网格线会随参数实时更新</p></div>
+            <span id="preview-badge" class="badge">未载入图片</span>
+          </div>
+          <div id="source-stage" class="source-stage checker">
+            <canvas id="source-canvas"></canvas>
+            <div id="source-empty" class="empty-state">
+              <div class="empty-grid" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+              <strong>把精灵图放进来</strong>
+              <span>支持 PNG、JPG、WebP、GIF、SVG 等图片格式</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="card frames-card">
+          <div class="card-title-row wrap">
+            <div><h2>帧列表 <span id="frame-count" class="count-pill">0</span></h2><p id="selection-info">未选中帧，粘贴或添加的图片会落到最后</p></div>
+            <div class="toolbar">
+              <button id="add-frames" class="btn small" type="button">＋ 添加图片</button>
+              <button id="paste-frames" class="btn small" type="button">粘贴图片</button>
+              <button id="copy-frame" class="btn small" type="button" disabled>复制选中帧</button>
+              <button id="download-frame" class="btn small" type="button" disabled>下载选中</button>
+              <button id="download-zip" class="btn small" type="button" disabled>全部下载 ZIP</button>
+              <button id="frames-to-merge" class="btn small" type="button" disabled>发送到合并</button>
+              <button id="clear-frames" class="btn small danger" type="button" disabled>清空</button>
+            </div>
+          </div>
+          <input id="frames-input" type="file" accept="image/*" multiple hidden>
+          <p class="hint toolbar-hint">点击帧选中；拖动帧右上角的把手排序，也可用 ← → 按钮移动。Ctrl+C 复制选中帧，Ctrl+V 粘贴到选中帧后面（未选中时落到最后）；Delete 删除选中帧。</p>
+          <div id="frames-grid" class="frames-grid"></div>
+          <div id="frames-empty" class="empty-state compact">
+            <strong>还没有帧</strong>
+            <span>上传源图片并执行分割，或直接添加 / 粘贴外部图片。</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= 合并 ======================= -->
+  <section id="panel-merge" class="panel" role="tabpanel" aria-labelledby="tab-merge" hidden>
+    <div class="layout">
+      <aside class="column controls">
+        <div class="card">
+          <div class="card-head">
+            <span class="step">1</span>
+            <div><h2>添加图片</h2><p>可多选、拖放或 Ctrl+V 粘贴</p></div>
+          </div>
+          <div id="merge-drop" class="dropzone" tabindex="0" role="button" aria-label="添加要合并的图片">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14m-7-7h14"/></svg>
+            <strong>点击添加多张图片</strong>
+            <span>新图片会插入到选中图片后面</span>
+          </div>
+          <input id="merge-input" type="file" accept="image/*" multiple hidden>
+          <div class="button-row">
+            <button id="paste-merge" class="btn grow" type="button">粘贴图片</button>
+            <button id="clear-merge" class="btn danger" type="button" disabled>清空</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <span class="step">2</span>
+            <div><h2>合并参数</h2><p>按当前列表顺序从左到右排布</p></div>
+          </div>
+          <div class="field-grid">
+            <label>列数 Columns<input id="merge-cols" type="number" min="1" max="200" step="1" value="4" inputmode="numeric"></label>
+            <label>行数 Rows（0=自动）<input id="merge-rows" type="number" min="0" max="200" step="1" value="0" inputmode="numeric"></label>
+            <label>单元格宽（0=自动）<input id="merge-cell-w" type="number" min="0" step="1" value="0" inputmode="numeric"></label>
+            <label>单元格高（0=自动）<input id="merge-cell-h" type="number" min="0" step="1" value="0" inputmode="numeric"></label>
+            <label>间距 X px<input id="merge-spacing-x" type="number" min="0" step="1" value="0" inputmode="numeric"></label>
+            <label>间距 Y px<input id="merge-spacing-y" type="number" min="0" step="1" value="0" inputmode="numeric"></label>
+            <label>外边距 px<input id="merge-padding" type="number" min="0" step="1" value="0" inputmode="numeric"></label>
+            <label>填充方式
+              <select id="merge-fit">
+                <option value="contain" selected>完整适配（不裁切）</option>
+                <option value="cover">填满裁切</option>
+                <option value="stretch">拉伸填满</option>
+                <option value="original">原始大小居中</option>
+              </select>
+            </label>
+          </div>
+          <div class="bg-row">
+            <label class="check"><input id="merge-transparent" type="checkbox" checked><span>透明背景</span></label>
+            <label class="color-label">背景色<input id="merge-bg" type="color" value="#ffffff" disabled></label>
+          </div>
+          <div id="merge-summary" class="summary">添加图片后，这里会显示合并结果的尺寸。</div>
+          <div class="button-row">
+            <button id="download-merge" class="btn primary grow" type="button" disabled>下载合并图 PNG</button>
+            <button id="merge-to-split" class="btn" type="button" disabled>发送到分割</button>
+          </div>
+        </div>
+      </aside>
+
+      <div class="column workspace">
+        <div class="card preview-card">
+          <div class="card-title-row">
+            <div><h2>合并预览</h2><p>参数和排序变化会实时反映</p></div>
+            <span id="merge-badge" class="badge">未添加图片</span>
+          </div>
+          <div id="merge-stage" class="source-stage checker">
+            <canvas id="merge-canvas"></canvas>
+            <div id="merge-empty" class="empty-state">
+              <div class="empty-grid" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+              <strong>还没有要合并的图片</strong>
+              <span>可以从分割帧发送过来，也可以直接添加外部图片。</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="card frames-card">
+          <div class="card-title-row wrap">
+            <div><h2>图片列表 <span id="merge-count" class="count-pill">0</span></h2><p id="merge-selection-info">未选中图片，粘贴或添加的图片会落到最后</p></div>
+          </div>
+          <p class="hint toolbar-hint">拖动把手或用 ← → 调整顺序；Ctrl+C 复制选中图片，Ctrl+V 粘贴到选中图片后面；Delete 删除选中图片。</p>
+          <div id="merge-grid" class="frames-grid"></div>
+          <div id="merge-list-empty" class="empty-state compact">
+            <strong>列表为空</strong>
+            <span>添加图片后可在这里排序、复制和删除。</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= 视频抽帧 ======================= -->
+  <section id="panel-video" class="panel" role="tabpanel" aria-labelledby="tab-video" hidden>
+    <div class="layout">
+      <aside class="column controls">
+        <div class="card">
+          <div class="card-head">
+            <span class="step">1</span>
+            <div><h2>视频文件</h2><p>本地读取，不上传；支持浏览器可播放的 MP4 / WebM / MOV</p></div>
+          </div>
+          <div id="video-drop" class="dropzone" tabindex="0" role="button" aria-label="上传视频文件">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V5m0 0-4 4m4-4 4 4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+            <strong>点击选择视频</strong>
+            <span>或把视频拖到这里</span>
+          </div>
+          <input id="video-input" type="file" accept="video/*" hidden>
+          <div id="video-info" class="file-info" hidden>
+            <div class="file-meta"><strong id="video-name"></strong><span id="video-meta"></span></div>
+            <button id="video-remove" class="mini danger" type="button">移除</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <span class="step">2</span>
+            <div><h2>固定间隔抽帧</h2><p>偏移决定第一帧的位置，步长决定之后每隔多远取一帧</p></div>
+          </div>
+          <div class="segmented" role="group" aria-label="抽帧方式">
+            <button id="vmode-time" class="seg active" type="button">按时间间隔</button>
+            <button id="vmode-frame" class="seg" type="button">按帧数步长</button>
+          </div>
+          <div id="vtime-fields" class="field-grid">
+            <label>间隔秒数<input id="v-interval" type="number" min="0" step="0.1" value="0.5" inputmode="decimal"></label>
+            <label>起始偏移秒<input id="v-offset-sec" type="number" min="0" step="0.1" value="0" inputmode="decimal"></label>
+          </div>
+          <div id="vframe-fields" class="field-grid" hidden>
+            <label>步长（每 N 帧取 1 帧）<input id="v-step" type="number" min="1" step="1" value="12" inputmode="numeric"></label>
+            <label>帧偏移（从第几帧开始）<input id="v-offset-frame" type="number" min="0" step="1" value="0" inputmode="numeric"></label>
+            <label>视频帧率 FPS<input id="v-fps" type="number" min="1" max="240" step="0.01" value="30" inputmode="decimal"></label>
+          </div>
+          <div class="field-grid">
+            <label>结束时间秒（0=到结尾）<input id="v-end" type="number" min="0" step="0.1" value="0" inputmode="decimal"></label>
+            <label>最大帧数<input id="v-max" type="number" min="1" max="600" step="1" value="120" inputmode="numeric"></label>
+            <label>输出宽度 px（0=原始）<input id="v-out-width" type="number" min="0" step="1" value="0" inputmode="numeric"></label>
+          </div>
+          <div id="video-summary" class="summary">先选择一个视频，这里会显示预计抽取的帧数与时间点。</div>
+          <div id="extract-progress" class="progress" hidden><div id="extract-progress-bar"></div></div>
+          <div class="button-row">
+            <button id="do-extract" class="btn primary grow" type="button" disabled>开始抽帧</button>
+            <button id="cancel-extract" class="btn danger" type="button" hidden>取消</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <span class="step">3</span>
+            <div><h2>手动标记</h2><p>播放或拖动进度到想要的画面，逐帧微调后标记</p></div>
+          </div>
+          <div class="button-row">
+            <button id="mark-frame" class="btn primary grow" type="button" disabled>⚑ 标记当前帧 (M)</button>
+            <button id="capture-frame" class="btn" type="button" disabled>截取当前帧</button>
+          </div>
+          <div id="marker-list" class="marker-list"></div>
+          <div id="marker-empty" class="hint">还没有标记。标记会显示在视频下方的时间轴上，点击标记可跳回该时间。</div>
+          <div class="button-row">
+            <button id="extract-marked" class="btn grow" type="button" disabled>抽取全部标记帧</button>
+            <button id="clear-markers" class="btn danger" type="button" disabled>清空标记</button>
+          </div>
+        </div>
+      </aside>
+
+      <div class="column workspace">
+        <div class="card preview-card">
+          <div class="card-title-row">
+            <div><h2>视频预览</h2><p>← → 逐帧步进（Shift 为 1 秒），空格播放/暂停，M 标记</p></div>
+            <span id="video-badge" class="badge">未载入视频</span>
+          </div>
+          <div class="video-stage">
+            <video id="video-el" controls playsinline preload="metadata"></video>
+            <div id="video-empty" class="empty-state">
+              <div class="empty-grid" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+              <strong>把视频放进来</strong>
+              <span>抽帧同样只在浏览器本地完成，视频不会上传。</span>
+            </div>
+          </div>
+          <div id="timeline" class="timeline" aria-label="标记时间轴">
+            <div class="timeline-track"></div>
+            <div id="timeline-playhead" class="timeline-playhead"></div>
+            <div id="timeline-markers"></div>
+          </div>
+          <div class="player-controls">
+            <button id="v-prev-frame" class="icon-btn" type="button" aria-label="上一帧" disabled>‹</button>
+            <button id="v-play" class="btn primary" type="button" disabled>▶ 播放</button>
+            <button id="v-next-frame" class="icon-btn" type="button" aria-label="下一帧" disabled>›</button>
+            <span id="v-time" class="position">0.00 / 0.00s</span>
+          </div>
+          <label class="inline-label">播放速度
+            <select id="v-speed">
+              <option value="0.25">0.25×</option>
+              <option value="0.5">0.5×</option>
+              <option value="1" selected>1×</option>
+              <option value="2">2×</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="card frames-card">
+          <div class="card-title-row wrap">
+            <div><h2>抽帧结果 <span id="vframe-count" class="count-pill">0</span></h2><p id="v-selection-info">抽出的帧可排序、复制，再发送到分割帧列表或合并</p></div>
+            <div class="toolbar">
+              <button id="v-copy" class="btn small" type="button" disabled>复制选中帧</button>
+              <button id="v-to-split" class="btn small" type="button" disabled>发送到帧列表</button>
+              <button id="v-to-merge" class="btn small" type="button" disabled>发送到合并</button>
+              <button id="v-download-zip" class="btn small" type="button" disabled>全部下载 ZIP</button>
+              <button id="v-clear" class="btn small danger" type="button" disabled>清空</button>
+            </div>
+          </div>
+          <p class="hint toolbar-hint">拖动把手或用 ← → 按钮排序；Ctrl+C 复制选中帧，Ctrl+V 粘贴到选中帧后面；Delete 删除选中帧。</p>
+          <div id="vframes-grid" class="frames-grid"></div>
+          <div id="vframes-empty" class="empty-state compact">
+            <strong>还没有抽出的帧</strong>
+            <span>用固定间隔抽帧，或手动标记后抽取标记帧。</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer class="footer">
+    所有图片只在你的浏览器内存中处理，页面不会把图片发送到服务器。刷新页面后，当前图片和帧列表会被清空。
+  </footer>
+</main>
+
+<div id="modal-backdrop" class="modal-backdrop" hidden>
+  <div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="modal-title" aria-describedby="modal-message">
+    <h3 id="modal-title"></h3>
+    <p id="modal-message"></p>
+    <div class="modal-actions">
+      <button id="modal-cancel" class="btn" type="button">取消</button>
+      <button id="modal-extra" class="btn" type="button" hidden></button>
+      <button id="modal-confirm" class="btn primary" type="button">确定</button>
+    </div>
+  </div>
+</div>
+
+<div id="lightbox" class="lightbox" hidden role="dialog" aria-modal="true" aria-label="查看大图">
+  <button id="lightbox-close" class="lightbox-btn close" type="button" aria-label="关闭">✕</button>
+  <button id="lightbox-prev" class="lightbox-btn prev" type="button" aria-label="上一张">‹</button>
+  <div id="lightbox-stage" class="lightbox-stage"></div>
+  <button id="lightbox-next" class="lightbox-btn next" type="button" aria-label="下一张">›</button>
+  <div id="lightbox-info" class="lightbox-info"></div>
+</div>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
