@@ -1076,6 +1076,8 @@ function init() {
     try {
       if (state.tab === 'merge' || state.tab === 'video') {
         await insertExternalItems(await filesToItems(files, 'upload'), state.tab);
+      } else if (event.target.closest('.frames-card')) {
+        await insertExternalItems(await filesToItems(files, 'upload'), 'split');
       } else if (!state.source) {
         await setSourceFromFile(files[0]);
         if (files.length > 1) await insertExternalItems(await filesToItems(files.slice(1), 'upload'), 'split');
