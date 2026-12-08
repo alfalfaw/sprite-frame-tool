@@ -284,6 +284,9 @@ label input[type="number"]:focus,label select:focus{border-color:var(--accent2);
 }
 .frame-actions button:hover:not(:disabled){border-color:var(--accent2)}
 .frame-actions button.danger{color:var(--danger)}
+.frame-card.disabled-frame .frame-thumb canvas{filter:grayscale(1);opacity:.35}
+.frame-card.disabled-frame .frame-meta{opacity:.55}
+.frame-actions button.is-disabled{color:var(--accent2);border-color:var(--accent2)}
 .drag-ghost{
   position:fixed;z-index:60;pointer-events:none;opacity:.92;
   border-radius:15px;box-shadow:0 24px 50px rgba(0,0,0,.55);

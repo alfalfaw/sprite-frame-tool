@@ -80,7 +80,7 @@ const state = {
   tab: 'split',
   splitMode: 'count', // count | size
   source: null,       // {canvas, name, width, height}
-  frames: [],         // {id, name, canvas, origin}
+  frames: [],         // {id, name, canvas, origin, disabled}
   selectedFrameId: null,
   mergeItems: [],     // {id, name, canvas, origin}
   selectedMergeId: null,
@@ -382,26 +382,28 @@ function thumbCanvas(source) {
   return canvas;
 }
 
-function renderList({ gridEl, emptyEl, items, selectedId, playingIndex = -1, onSelect, onMove, onDuplicate, onDelete, onDownload, onReorder, onView }) {
+function renderList({ gridEl, emptyEl, items, selectedId, playingIndex = -1, onSelect, onMove, onDuplicate, onDelete, onDownload, onReorder, onView, onToggleDisabled }) {
   gridEl.innerHTML = '';
   emptyEl.style.display = items.length ? 'none' : '';
   items.forEach((item, index) => {
     const card = document.createElement('article');
     card.className = 'frame-card'
       + (item.id === selectedId ? ' selected' : '')
-      + (index === playingIndex ? ' playing' : '');
+      + (index === playingIndex ? ' playing' : '')
+      + (item.disabled ? ' disabled-frame' : '');
     card.dataset.id = item.id;
     card.title = '点击选中，拖动右上角把手排序';
     card.innerHTML = `
       <span class="frame-index">${index + 1}</span>
       <button class="drag-handle" type="button" aria-label="拖动排序" title="拖动排序">⠿</button>
       <div class="frame-thumb"><button class="view-btn" type="button" aria-label="查看大图" title="查看大图"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5M10.5 8v5M8 10.5h5"/></svg></button></div>
-      <div class="frame-meta"><strong>${esc(item.name)}</strong><span>${item.canvas.width} × ${item.canvas.height} px</span></div>
+      <div class="frame-meta"><strong>${esc(item.name)}</strong><span>${item.canvas.width} × ${item.canvas.height} px${item.disabled ? ' · 已禁用' : ''}</span></div>
       <div class="frame-actions">
         <button type="button" data-act="left" aria-label="向前移动" ${index === 0 ? 'disabled' : ''}>←</button>
         <button type="button" data-act="right" aria-label="向后移动" ${index === items.length - 1 ? 'disabled' : ''}>→</button>
         <button type="button" data-act="dup" aria-label="复制一份" title="复制一份">⧉</button>
         <button type="button" data-act="down" aria-label="下载" title="下载 PNG">↓</button>
+        ${onToggleDisabled ? `<button type="button" data-act="toggle" class="${item.disabled ? 'is-disabled' : ''}" aria-label="${item.disabled ? '启用此帧' : '禁用此帧'}" title="${item.disabled ? '启用此帧' : '禁用此帧（播放时跳过）'}">${item.disabled ? '◉' : '⊘'}</button>` : ''}
         <button type="button" data-act="del" class="danger" aria-label="删除" title="删除">✕</button>
       </div>`;
     card.querySelector('.frame-thumb').appendChild(thumbCanvas(item.canvas));
@@ -422,6 +424,7 @@ function renderList({ gridEl, emptyEl, items, selectedId, playingIndex = -1, onS
         else if (act === 'dup') onDuplicate(item.id);
         else if (act === 'del') onDelete(item.id);
         else if (act === 'down' && onDownload) onDownload(item);
+        else if (act === 'toggle' && onToggleDisabled) onToggleDisabled(item.id);
       });
     });
     attachDrag(card, gridEl, item.id, onReorder);
@@ -554,7 +557,7 @@ function renderFrames() {
     emptyEl: $('frames-empty'),
     items: state.frames,
     selectedId: state.selectedFrameId,
-    playingIndex: state.frames.length ? state.player.index : -1,
+    playingIndex: enabledFrameIndices().includes(state.player.index) ? state.player.index : -1,
     onSelect: (id) => { state.selectedFrameId = id; renderFrames(); },
     onView: (id) => openLightbox('frames', id),
     onMove: (id, delta) => { if (moveItem(state.frames, id, delta)) { state.selectedFrameId = id; renderFrames(); drawStage(); } },
@@ -562,10 +565,27 @@ function renderFrames() {
     onDelete: (id) => deleteFrame(id),
     onDownload: downloadItem,
     onReorder: (id, dropIndex) => { if (reorderItem(state.frames, id, dropIndex)) { state.selectedFrameId = id; renderFrames(); drawStage(); } },
+    onToggleDisabled: (id) => toggleFrameDisabled(id),
   });
   updatePlayerUI();
 }
 
+function enabledFrameIndices() {
+  return state.frames.map((f, i) => (f.disabled ? -1 : i)).filter((i) => i >= 0);
+}
+function toggleFrameDisabled(id) {
+  const frame = state.frames.find((f) => f.id === id);
+  if (!frame) return;
+  frame.disabled = !frame.disabled;
+  const enabled = enabledFrameIndices();
+  if (!enabled.includes(state.player.index)) {
+    state.player.index = enabled.length ? enabled[0] : 0;
+    state.player.direction = 1;
+  }
+  if (enabled.length < 2) stopPlayer();
+  renderFrames();
+  drawStage();
+}
 function deleteFrame(id) {
   const idx = deleteItem(state.frames, id);
   if (idx < 0) return;
@@ -574,6 +594,9 @@ function deleteFrame(id) {
     state.selectedFrameId = next ? next.id : null;
   }
   if (state.player.index >= state.frames.length) state.player.index = Math.max(0, state.frames.length - 1);
+  const enabled = enabledFrameIndices();
+  if (enabled.length && !enabled.includes(state.player.index)) state.player.index = enabled[0];
+  if (enabled.length < 2) stopPlayer();
   renderFrames();
   drawStage();
 }
@@ -595,7 +618,7 @@ function drawStage() {
   const canvas = $('stage-canvas');
   const empty = $('stage-empty');
   canvas.classList.toggle('pixelated', $('pixelated').checked);
-  if (!state.frames.length) {
+  if (!enabledFrameIndices().length) {
     canvas.width = 320; canvas.height = 240;
     canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
     empty.style.display = '';
@@ -611,39 +634,46 @@ function drawStage() {
   const ctx = canvas.getContext('2d');
   ctx.clearRect(0, 0, maxW, maxH);
   ctx.imageSmoothingEnabled = !$('pixelated').checked;
-  const frame = state.frames[state.player.index] || state.frames[0];
+  const enabled = enabledFrameIndices();
+  if (!enabled.includes(state.player.index)) state.player.index = enabled[0];
+  const frame = state.frames[state.player.index];
   ctx.drawImage(frame.canvas, (maxW - frame.canvas.width) / 2, (maxH - frame.canvas.height) / 2);
   updatePlayerUI();
 }
 function updatePlayerUI() {
-  const n = state.frames.length;
-  $('play-position').textContent = n ? `${state.player.index + 1} / ${n}` : '0 / 0';
-  $('play-toggle').disabled = n < 2;
-  $('play-prev').disabled = n < 2;
-  $('play-next').disabled = n < 2;
+  const enabled = enabledFrameIndices();
+  const pos = enabled.indexOf(state.player.index);
+  $('play-position').textContent = enabled.length ? `${pos + 1} / ${enabled.length}` : '0 / 0';
+  $('play-toggle').disabled = enabled.length < 2;
+  $('play-prev').disabled = enabled.length < 2;
+  $('play-next').disabled = enabled.length < 2;
   $('play-toggle').textContent = state.player.playing ? '❚❚ 暂停' : '▶ 播放';
 }
 function highlightPlaying() {
   const cards = $('frames-grid').querySelectorAll('.frame-card');
-  cards.forEach((card, i) => card.classList.toggle('playing', i === state.player.index));
+  cards.forEach((card, i) => card.classList.toggle('playing', i === state.player.index && !state.frames[i].disabled));
 }
 function advancePlayer(step = 1) {
-  const n = state.frames.length;
+  const enabled = enabledFrameIndices();
+  const n = enabled.length;
   if (!n) return;
+  let pos = enabled.indexOf(state.player.index);
+  if (pos < 0) pos = 0;
   if ($('pingpong').checked && n > 1) {
-    let next = state.player.index + state.player.direction * step;
+    let next = pos + state.player.direction * step;
     if (next >= n) { state.player.direction = -1; next = n - 2; }
     if (next < 0) { state.player.direction = 1; next = 1; }
-    state.player.index = Math.max(0, Math.min(n - 1, next));
+    pos = Math.max(0, Math.min(n - 1, next));
   } else {
-    let next = state.player.index + step;
+    let next = pos + step;
     if (next >= n) {
       if ($('loop').checked) next = 0;
       else { next = n - 1; stopPlayer(); }
     }
     if (next < 0) next = $('loop').checked ? n - 1 : 0;
-    state.player.index = next;
+    pos = next;
   }
+  state.player.index = enabled[pos];
   drawStage();
   highlightPlaying();
 }
@@ -659,9 +689,11 @@ function playerTick(time) {
   state.player.raf = requestAnimationFrame(playerTick);
 }
 function startPlayer() {
-  if (state.frames.length < 2) return;
-  if (!$('loop').checked && !$('pingpong').checked && state.player.index >= state.frames.length - 1) {
-    state.player.index = 0;
+  const enabled = enabledFrameIndices();
+  if (enabled.length < 2) return;
+  if (!enabled.includes(state.player.index)) state.player.index = enabled[0];
+  if (!$('loop').checked && !$('pingpong').checked && state.player.index >= enabled[enabled.length - 1]) {
+    state.player.index = enabled[0];
   }
   state.player.playing = true;
   state.player.lastTime = 0;
